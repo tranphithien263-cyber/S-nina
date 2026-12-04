@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ANTENNA PATCHER V15</title>
+<style>
+    @keyframes glow { 0% { box-shadow: 0 0 10px #ff0000; } 50% { box-shadow: 0 0 30px #ff0000; } 100% { box-shadow: 0 0 10px #ff0000; } }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; padding: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #1a0000, #000 70%); color: #fff; font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+    .box { width: 100%; max-width: 450px; background: rgba(15,5,5,0.95); border: 2px solid #ff0000; border-radius: 15px; padding: 20px; animation: glow 2s infinite alternate; position: relative; }
+    .box::before { content: ''; position: absolute; inset: 4px; border-radius: 12px; border: 1px solid rgba(255,0,0,0.3); pointer-events: none; }
+    h2 { text-align: center; color: #ff0000; text-shadow: 0 0 10px #ff0000; margin-top: 0; letter-spacing: 2px; font-size: 20px; text-transform: uppercase; }
+    .section { margin-bottom: 20px; background: rgba(255,0,0,0.05); padding: 15px; border-radius: 10px; border: 1px solid rgba(255,0,0,0.2); }
+    .label { font-size: 13px; color: #00e5ff; font-weight: bold; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .label span:last-child { color: #ff0000; }
+    input[type=file] { display: none; }
+    .file-btn { display: block; background: #222; border: 1px dashed #ff0000; padding: 15px; text-align: center; border-radius: 8px; cursor: pointer; font-size: 13px; color: #ff0000; font-weight: bold; margin-bottom: 10px; transition: 0.2s; }
+    select { width: 100%; padding: 10px; background: #000; border: 1px solid #ff0000; color: #fff; border-radius: 5px; font-size: 14px; margin-bottom: 10px; }
+    .row-inputs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .input-group { display: flex; flex-direction: column; }
+    .input-group label { font-size: 11px; text-align: center; color: #888; margin-bottom: 4px; }
+    input[type=number] { width: 100%; padding: 10px; background: #000; border: 1px solid #ff0000; color: #fff; border-radius: 5px; font-family: monospace; text-align: center; font-size: 14px; }
+    .btn-group { display: flex; gap: 10px; }
+    button { flex: 1; padding: 15px; background: #ff0000; color: #fff; font-size: 14px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; text-transform: uppercase; transition: 0.2s; }
+    button:hover { background: #fff; color: #ff0000; box-shadow: 0 0 20px #fff; }
+    button:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
+    #log { margin-top: 15px; height: 150px; background: #000; border: 1px solid #333; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 11px; color: #00ff00; overflow-y: auto; text-align: left; line-height: 1.5; }
+    .ai-loading { display: none; text-align: center; color: #ff00ff; font-weight: bold; margin-top: 10px; font-size: 12px; animation: glow 1s infinite; }
+</style>
+</head>
+<body>
+    <div class="box">
+        <h2>ANTENNA PATCHER V15</h2>
+        <div class="section">
+            <div class="label"><span>1. TẢI FILE .BIN</span><span id="fileStatus">Chưa chọn</span></div>
+            <input type="file" id="fileInput" accept=".bin,.dat,.bytes">
+            <label for="fileInput" class="file-btn" id="fileLabel">📁 CHỌN FILE</label>
+        </div>
+        <div class="section">
+            <div class="label"><span>2. CHỌN BỘ PHẬN CẦN PATCH</span></div>
+            <select id="partSelect">
+                <option value="head">Đầu (Head)</option>
+                <option value="rarm">Tay Phải (Right Hand + Index)</option>
+                <option value="larm">Tay Trái (Left Hand + Index)</option>
+                <option value="rleg" selected>Chân Phải (Right Leg + Foot)</option>
+                <option value="lleg">Chân Trái (Left Leg + Foot)</option>
+            </select>
+            <div class="label"><span>3. NHẬP THÔNG SỐ SCALE</span></div>
+            <div class="row-inputs">
+                <div class="input-group"><label>X (Ngang)</label><input type="number" id="sX" value="1000" min="1" max="1000"></div>
+                <div class="input-group"><label>Y (Dọc)</label><input type="number" id="sY" value="1000" min="1" max="1000"></div>
+                <div class="input-group"><label>Z (Dày)</label><input type="number" id="sZ" value="10" min="1" max="1000"></div>
+            </div>
+        </div>
+        <div class="btn-group">
+            <button id="btnPatch" disabled>BẮT ĐẦU PATCH</button>
+            <button id="btnDownload" style="display:none; background:#00ff00; color:#000;">TẢI FILE</button>
+        </div>
+        <div class="ai-loading" id="aiLoading">🤖 AI ĐANG QUÉT...</div>
+        <div id="log">// Hệ thống sẵn sàng...</div>
+    </div>
+    <script>
+        let originalBytes = null, patchedBytes = null, fileName = "";
+        const g = id => document.getElementById(id);
+        const fileInput = g('fileInput'), fileLabel = g('fileLabel'), fileStatus = g('fileStatus');
+        const btnPatch = g('btnPatch'), btnDownload = g('btnDownload'), logBox = g('log'), aiLoading = g('aiLoading');
+        const sXIn = g('sX'), sYIn = g('sY'), sZIn = g('sZ');
+
+        // CHỈ GIỮ LẠI CÁC BONE THEO YÊU CẦU
+        const boneMap = {
+            "head": ["bone_Head", "bone_Neck"],
+            "rarm": ["bone_RightHand"], 
+            "larm": ["bone_LeftHand"],
+            "rleg": ["bone_RightLeg", "bone_RightFoot"],
+            "lleg": ["bone_LeftLeg", "bone_LeftFoot"]
+        };
+
+        function log(msg) { logBox.innerHTML += "<br>> " + msg; logBox.scrollTop = logBox.scrollHeight; }
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0]; if (!file) return;
+            fileName = file.name; fileStatus.textContent = file.name; fileLabel.textContent = "ĐÃ CHỌN: " + file.name;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                originalBytes = new Uint8Array(ev.target.result);
+                patchedBytes = null; btnPatch.disabled = false; btnDownload.style.display = 'none';
+                log("✅ Đã load: " + file.name + " (" + originalBytes.length + " bytes)");
+            }; reader.readAsArrayBuffer(file);
+        });
+
+        function floatToBytes(f) { let buffer = new ArrayBuffer(4); let view = new DataView(buffer); view.setFloat32(0, f, true); return new Uint8Array(buffer); }
+        function getFloat(data, offset) { let view = new DataView(data.buffer, offset, 4); return view.getFloat32(0, offset); } // Sửa lại offset cho đúng
+        function findPattern(data, pattern) {
+            let positions = [];
+            outer: for(let i = 0; i <= data.length - pattern.length; i++) {
+                for(let j = 0; j < pattern.length; j++) { if(data[i+j] !== pattern[j]) continue outer; }
+                positions.push(i);
+            } return positions;
+        }
+        function strToBytes(str) { let bytes = new Uint8Array(str.length); for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i); return bytes; }
+        
+        // Hàm tìm bone (hỗ trợ tìm chuỗi con như bone_RightHand để tự khớp cả Index, Thumb...)
+        function findBonePositions(data, boneName) {
+            let pos = [];
+            let bytesNoNull = strToBytes(boneName);
+            let p1 = findPattern(data, bytesNoNull);
+            
+            // Tìm UTF-16
+            let bytesUtf16 = new Uint8Array(boneName.length * 2);
+            for (let i = 0; i < boneName.length; i++) {
+                bytesUtf16[i*2] = boneName.charCodeAt(i) & 0xFF;
+                bytesUtf16[i*2 + 1] = (boneName.charCodeAt(i) >> 8) & 0xFF;
+            }
+            let p2 = findPattern(data, bytesUtf16);
+            
+            return [...new Set([...p1, ...p2])];
+        }
+
+        btnPatch.addEventListener('click', () => {
+            if (!originalBytes) return;
+            btnPatch.disabled = true; aiLoading.style.display = 'block';
+            let newX = parseFloat(sXIn.value), newY = parseFloat(sYIn.value), newZ = parseFloat(sZIn.value);
+            let part = g('partSelect').value;
+            let targetBones = boneMap[part];
+
+            let sX = floatToBytes(newX), sY = floatToBytes(newY), sZ = floatToBytes(newZ);
+            log(`🤖 AI đang patch [${part.toUpperCase()}] - Scale X=${newX} Y=${newY} Z=${newZ}`);
+            
+            setTimeout(() => {
+                let newBytes = new Uint8Array(originalBytes);
+                let totalPatched = 0;
+
+                targetBones.forEach(bone => {
+                    let positions = findBonePositions(newBytes, bone);
+                    if (positions.length === 0) return;
+                    
+                    log(`🔍 Tìm thấy [${bone}] tại ${positions.length} vị trí.`);
+                    positions.forEach(pos => {
+                        // Quét bán kính 512 bytes quanh vị trí tìm thấy
+                        let start = Math.max(0, pos - 512);
+                        let end = Math.min(newBytes.length - 12, pos + 512);
+                        let bonePatched = false;
+                        
+                        for (let i = start; i <= end; i += 4) {
+                            let v0 = getFloat(newBytes, i);
+                            let v1 = getFloat(newBytes, i+4);
+                            let v2 = getFloat(newBytes, i+8);
+                            
+                            if (Math.abs(v0 - 1) < 0.5 && Math.abs(v1 - 1) < 0.5 && Math.abs(v2 - 1) < 0.5) {
+                                for (let j = 0; j < 4; j++) newBytes[i + j] = sX[j];
+                                for (let j = 0; j < 4; j++) newBytes[i + 4 + j] = sY[j];
+                                for (let j = 0; j < 4; j++) newBytes[i + 8 + j] = sZ[j];
+                                totalPatched++; bonePatched = true; i += 8;
+                            }
+                        }
+                        
+                        if (!bonePatched) {
+                            for (let i = start; i <= end; i += 4) {
+                                let v = getFloat(newBytes, i);
+                                if (Math.abs(v - 1) < 0.5) {
+                                    for (let j = 0; j < 4; j++) newBytes[i + j] = sX[j];
+                                    totalPatched++; break;
+                                }
+                            }
+                        }
+                    });
+                });
+
+                patchedBytes = newBytes; aiLoading.style.display = 'none'; btnPatch.disabled = false;
+                if (totalPatched > 0) {
+                    log(`✅ ĐÃ PATCH ${totalPatched} ĐIỂM SCALE BỘ PHẬN [${part.toUpperCase()}]!`);
+                    btnDownload.style.display = 'block';
+                } else {
+                    log("🟡 Không tìm thấy cụm scale quanh bone (file có thể bị nén).");
+                }
+            }, 800);
+        });
+
+        btnDownload.addEventListener('click', () => {
+            if (!patchedBytes) return;
+            const blob = new Blob([patchedBytes], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = fileName; a.click();
+            URL.revokeObjectURL(url); log("📥 Đã tải file!");
+        });
+    </script>
+</body>
+</html>
